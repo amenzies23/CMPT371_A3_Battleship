@@ -1,0 +1,1 @@
+# Entry point for the client, start Tkinter app and connect the client to the server
