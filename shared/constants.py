@@ -1,0 +1,1 @@
+# Any constants needed for both server + client. Probably things like board size, port #, ship sizes, etc
