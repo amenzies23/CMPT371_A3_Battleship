@@ -8,6 +8,7 @@ from shared.constants import (
     BUFFER_SIZE,
     MSG_CONNECT,
 )
+from shared.messages import send_json
 
 def start_client():
 
@@ -17,11 +18,21 @@ def start_client():
         client.connect((HOST, PORT))
 
         print(f"[CONNECTED] Client connected to {HOST}:{PORT}")
+
+        send_json(client, MSG_CONNECT)
+        print("[SENT] CONNECT handshake sent.")
+
     except socket.error as msg:
         print(msg)
+        return
 
     while True:
         data = client.recv(BUFFER_SIZE).decode("utf-8")
+
+        if not data:
+            print(f"[DISCONNECTED] Client disconnected from {HOST}:{PORT}")
+            break
+
 
         # Solution to multiple messages arrive together in one TCP stream,
         # client may have only one?
@@ -31,9 +42,13 @@ def start_client():
             msg = json.loads(clean_data)
         except json.decoder.JSONDecodeError:
             print(f"[ERROR] invalid JSON format")
-            client.close()
-            continue
-        client.send(json.dumps(msg).encode())
+            #client.close()
+            break
+        print(f"[Received] {msg}")
+
+
+        client.close()
+        # client.send(json.dumps(msg).encode())
 
         '''       
         msg = input("You: ")
