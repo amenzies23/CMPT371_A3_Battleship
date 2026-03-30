@@ -3,5 +3,30 @@ HOST = "127.0.0.1"
 PORT = 5050
 BUFFER_SIZE = 1024
 
+# Battleship board configuration
+# 10x10 board
+BOARD_SIZE = 10
+SHIP_SIZES = [5, 4, 3, 3, 2]
+
+# Cell states
+EMPTY = " "
+SHIP = "S"
+HIT = "H"
+MISS = "M"
+
+# Player labels
+PLAYER_1 = "Player 1"
+PLAYER_2 = "Player 2"
+
 # Message types
 MSG_CONNECT = "CONNECT"
+MSG_WELCOME = "WELCOME"
+MSG_WAITING = "WAITING"
+MSG_START = "START"
+MSG_UPDATE = "UPDATE"
+MSG_PLACE_SHIPS = "PLACE_SHIPS"
+MSG_FIRE = "FIRE"
+MSG_ERROR = "ERROR"
+MSG_GAME_OVER = "GAME_OVER"
+MSG_PLACE_PHASE = "PLACE_PHASE"
+MSG_READY = "READY"
