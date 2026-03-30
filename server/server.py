@@ -8,6 +8,7 @@ from shared.constants import (
     BUFFER_SIZE,
     MSG_CONNECT,
 )
+from game import game_session
 
 # Temporarily hold connected clients until we form the game session
 matchmaking_queue = []
@@ -58,8 +59,7 @@ def start_server():
                     # Spawn an isolated GameSession thread for the matched pair.
                     print("[MATCH] 2 players found. Spawning GameSession thread.")
                     threading.Thread(
-                        # TODO: Need to implement the game_session
-                        # target=game_session,
+                        target=game_session,
                         args=(player_1, player_2),
                         daemon=True,
                     ).start()
