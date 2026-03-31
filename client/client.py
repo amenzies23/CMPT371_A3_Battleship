@@ -11,7 +11,11 @@ from shared.constants import (
     MSG_FIRE,
     MSG_PLACE_SHIPS,
     SHIP_SIZES,
-    BOARD_SIZE
+    BOARD_SIZE,
+    MSG_PLACE_PHASE,
+    MSG_UPDATE,
+    MSG_ERROR,
+    MSG_GAME_OVER
 )
 from shared.messages import send_json, receive_json
 
@@ -92,8 +96,23 @@ def start_client():
             print(f"[RECEIVED] {msg.get("type")}") #debug
 
             type = msg.get("type")
-            if type == MSG_CONNECT:
-                print(f"[CONNECTED] Client connected to {HOST}:{PORT}")
+            if type == MSG_PLACE_PHASE:
+                ships = generate_random_ships()
+                send_json(client,{
+                  "type": MSG_PLACE_SHIPS,
+                  "ships": ships
+                })
+            elif type == MSG_FIRE:
+                send_json(client,{"type": MSG_FIRE})
+            elif type == MSG_UPDATE:
+                send_json(client,{"type": MSG_UPDATE})
+            elif type == MSG_ERROR:
+                print("[ERROR]", msg.get("message"))
+
+            elif type == MSG_GAME_OVER:
+                print("[GAME OVER]", msg.get("status"))
+                break
+
 
     except socket.error as msg:
         print(msg)
