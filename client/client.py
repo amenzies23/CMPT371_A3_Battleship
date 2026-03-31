@@ -7,10 +7,19 @@ from shared.constants import (
     PORT,
     BUFFER_SIZE,
     MSG_CONNECT,
+    MSG_FIRE,
 )
-from shared.messages import send_json
+from shared.messages import send_json, receive_json
+
+def send_fire(conn,row,col):
+    send_json(conn,{
+        "type": MSG_FIRE,
+        "row": row,
+        "col": col
+    })
 
 def start_client():
+
 
     client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
@@ -36,7 +45,7 @@ def start_client():
 
         # Solution to multiple messages arrive together in one TCP stream,
         # client may have only one?
-        clean_data = data.strip().split("\n")[0] if len(data) > BUFFER_SIZE else data
+        clean_data = receive_json(client)
 
         try:
             msg = json.loads(clean_data)
