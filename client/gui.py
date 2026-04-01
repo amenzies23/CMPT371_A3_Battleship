@@ -25,10 +25,10 @@ class GameGUI():
         self.root = tk.Tk()
         self.root.title("Battleship")
         self.buttons = []
-        self.ships = {(1, 1), (3, 4)} # fixed position for now
+        # self.ships = {(1, 1), (3, 4)} # fixed position for now
         self.hits = set()
         self.misses = set()
-        self.__generate_map()
+        # self.__generate_map()
         self.fire_callback = fire_callback
 
         # StringVar lets us change label text later without recreating labels.
@@ -91,17 +91,19 @@ class GameGUI():
         self.your_buttons = self._create_board(your_grid_frame, clickable=False)
         self.enemy_buttons = self._create_board(enemy_grid_frame, clickable=True)
 
-    def _create_board(self,parent,clickable):
+    def _create_board(self, parent, clickable):
+        board_buttons = []
         for row in range(self.BOARD_SIZE):
             row_buttons = []
             for col in range(self.BOARD_SIZE):
                 btn = tk.Button(parent, text=" ", width=BUTTON_WIDTH, height=BUTTON_HEIGHT)
                 if clickable:
-                    btn.config(command=lambda r=row, c=col, b=btn: self._enemy_clicked(r, c))
+                    btn.config(command=lambda r=row, c=col: self._enemy_clicked(r, c))
                 btn.grid(row=row, column=col, padx=GRID_PADDING, pady=GRID_PADDING)
                 row_buttons.append(btn)
-            self.buttons.append(row_buttons)
-        return  self.buttons
+            board_buttons.append(row_buttons)
+        return board_buttons
+
     def _enemy_clicked(self,row,col):
         if self.placement_mode:
             return
@@ -132,10 +134,6 @@ class GameGUI():
     def close(self):
         # Close the window.
         self.root.destroy()
-
-
-
-
 
     def attack(self,row,col,button):
         if (row,col) in self.hits or (row, col) in self.misses:

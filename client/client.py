@@ -2,7 +2,19 @@
 import random
 import socket
 import json
+import threading
 
+
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+
+
+from gui import GameGUI
 from shared.constants import (
     HOST,
     PORT,
@@ -71,6 +83,56 @@ def generate_random_ships():
             placed = True
 
     return ships
+def game_loop(client, gui):
+    while True:
+
+        #         print(f"[PLACED] {len(ships)} ships sent.")
+        #
+        #     elif type == MSG_FIRE:
+        #         send_json(client, {"type": MSG_FIRE})
+        #     elif type == MSG_UPDATE:
+        #         print(f"[UPDATED] {msg.get('type')}")
+        #
+        #     elif type == MSG_ERROR:
+        #         print("[ERROR]", msg.get("message"))
+        #
+        #     elif type == MSG_GAME_OVER:
+        #         print("[GAME OVER]", msg.get("status"))
+        #         break
+
+        msg = receive_json(client)
+        if msg is None:
+            print("[ERROR] Client disconnected.")
+            gui.root.after(0, gui.status_var.set, "Disconnected")
+            break
+
+        msg_type = msg.get("type")
+        # print(f"[RECEIVED] {msg_type}")
+        if msg_type == MSG_PLACE_PHASE:
+            gui.root.after(0, gui.set_place_phase, True)
+
+            ships = generate_random_ships()
+            send_json(client, {
+                "type": MSG_PLACE_SHIPS,
+                "ships": ships
+            })
+            print(f"[PLACED] {len(ships)} ships sent.")
+            gui.root.after(0, gui.set_place_phase, False)
+            # gui.root.after(0, gui.status_var.set, "Ships placed. Waiting...")
+
+        elif msg_type == MSG_UPDATE:
+            gui.root.after(0, gui.update_boards, msg)
+
+        elif msg_type == MSG_ERROR:
+            error_message = msg.get("message", "Unknown error")
+            print("[ERROR]", error_message)
+            gui.root.after(0, gui.status_var.set, f"Error: {error_message}")
+
+        elif msg_type == MSG_GAME_OVER:
+            game_status = msg.get("status", "Game over")
+            print("[GAME OVER]", game_status)
+            gui.root.after(0, gui.status_var.set, f"Game over: {game_status}")
+            break
 
 
 def start_client():
@@ -82,11 +144,15 @@ def start_client():
     try:
         # connecting to server
         client.connect((HOST, PORT))
-
+        gui = GameGUI(fire_callback=lambda row, col: send_fire(client, row, col))
         print(f"[CONNECTED] Client connected to {HOST}:{PORT}")
 
         send_json(client, {"type": MSG_CONNECT})
         print("[SENT] CONNECT handshake sent.")
+
+        thread = threading.Thread(target=game_loop, args=(client, gui), daemon=True)
+        thread.start()
+        gui.start()
 
         while True:
             msg = receive_json(client)
@@ -102,10 +168,14 @@ def start_client():
                   "type": MSG_PLACE_SHIPS,
                   "ships": ships
                 })
+
+                print(f"[PLACED] {len(ships)} ships sent.")
+
             elif type == MSG_FIRE:
                 send_json(client,{"type": MSG_FIRE})
             elif type == MSG_UPDATE:
-                send_json(client,{"type": MSG_UPDATE})
+                print(f"[UPDATED] {msg.get('type')}")
+
             elif type == MSG_ERROR:
                 print("[ERROR]", msg.get("message"))
 
