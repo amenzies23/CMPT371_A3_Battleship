@@ -6,7 +6,9 @@ from shared.constants import (
     EMPTY,
     SHIP,
     HIT,
-    MISS
+    MISS,
+    PLAYER_1,
+    PLAYER_2
 )
 BUTTON_WIDTH = 4
 BUTTON_HEIGHT = 2
@@ -34,9 +36,10 @@ class GameGUI():
         # StringVar lets us change label text later without recreating labels.
         self.status_var = tk.StringVar(value="Connecting...")
         self.role_var = tk.StringVar(value="Role: Unknown")
+        self.turn_var = tk.StringVar(value="Turn: Unknown")
         # These track what the GUI currently knows.
         self.my_role = None
-        self.current_turn = None
+        self.turn = None
         self.placement_mode = False
 
         # Local copies of the two boards for drawing.
@@ -58,7 +61,7 @@ class GameGUI():
         top_frame = tk.Frame(self.root)
         top_frame.pack(side=tk.TOP, fill=tk.X)
 
-        status_label = tk.Label(top_frame, textvariable=self.status_var).pack()
+        # status_label = tk.Label(top_frame, textvariable=self.status_var).pack()
 
         # Label showing whether this client is Player 1 or Player 2.
         role_label = tk.Label(top_frame, textvariable=self.role_var, font=("Arial", 10))
@@ -107,7 +110,7 @@ class GameGUI():
     def _enemy_clicked(self,row,col):
         if self.placement_mode:
             return
-        if self.current_turn != self.my_role:
+        if self.turn != self.my_role:
             return
         if self.enemy_board[row][col] in (HIT,MISS):
             return
@@ -117,16 +120,82 @@ class GameGUI():
 
         if self.fire_callback is not None:
             self.fire_callback(row,col)
+
     def set_role(self,role):
+        # update role, either Player 1 or Player 2
         self.my_role = role
         self.role_var.set(f"Role {role}")
-        self._refresh_enemy_buttons()
+
+        # self._refresh_enemy_buttons()
     def set_place_phase(self):
         pass
-    def update_boards(self):
-        pass
+    def update_boards(self,msg):
+        #     "type": MSG_UPDATE,
+        #     "your_board": your_board,
+        #     "enemy_board": enemy_board,
+        #     "turn": turn,
+        #     "status": status,
+        self.your_board = msg.get("your_board")
+        self.enemy_board = msg.get("enemy_board")
+
+        self.turn = msg.get("turn")
+        self.turn_var.set(self.turn)
+
+        state = msg.get("state")
+        if state is not None:
+            self.status_var.set(state)
+
+        self._draw_board()
+        self._refresh_enemy_buttons()
     def _draw_board(self):
-        pass
+
+        # draw my board
+
+        for row in range(self.BOARD_SIZE):
+            for col in range(self.BOARD_SIZE):
+                value = self.your_board[row][col]
+                if value == HIT:
+                    text = HIT
+                elif value == MISS:
+                    text = MISS
+                else:
+                    text = EMPTY
+                self.your_buttons[row][col].config(text=text)
+
+        # draw enemy board
+        for row in range(self.BOARD_SIZE):
+            for col in range(self.BOARD_SIZE):
+                value = self.enemy_board[row][col]
+
+                if value == HIT:
+                    text = "X"
+                elif value == MISS:
+                    text = "M"
+                else:
+                    text = " "
+
+                self.enemy_buttons[row][col].config(text=text)
+
+    def _refresh_enemy_buttons(self):
+        can_fire = (
+                not self.placement_mode and
+                self.my_role is not None and
+                self.current_turn == self.my_role
+        )
+
+        for row in range(self.BOARD_SIZE):
+            for col in range(self.BOARD_SIZE):
+                cell = self.enemy_board[row][col]
+
+                if cell in (HIT, MISS):
+                    state = tk.DISABLED
+                elif can_fire:
+                    state = tk.NORMAL
+                else:
+                    state = tk.DISABLED
+
+                self.enemy_buttons[row][col].config(state=state)
+
     def start(self):
         # Start the Tkinter event loop.
         self.root.mainloop()
