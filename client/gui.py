@@ -40,7 +40,7 @@ class GameGUI():
         # These track what the GUI currently knows.
         self.my_role = None
         self.turn = None
-        self.placement_mode = False
+        # self.placement_mode = False
 
         # Local copies of the two boards for drawing.
         # They are only for display; the server is still the source of truth.
@@ -64,11 +64,18 @@ class GameGUI():
         # status_label = tk.Label(top_frame, textvariable=self.status_var).pack()
 
         # Label showing whether this client is Player 1 or Player 2.
+        status_label = tk.Label(top_frame, textvariable=self.status_var, font=("Arial", 10))
+        status_label.pack()
+
         role_label = tk.Label(top_frame, textvariable=self.role_var, font=("Arial", 10))
         role_label.pack()
 
+        turn_label = tk.Label(top_frame, textvariable=self.turn_var, font=("Arial", 10))
+        turn_label.pack()
+
         boards_frame = tk.Frame(top_frame)
         boards_frame.pack(side=tk.BOTTOM, fill=tk.X)
+
 
         #left side your board
         your_frame = tk.Frame(boards_frame)
@@ -86,6 +93,7 @@ class GameGUI():
 
         enemy_title = tk.Label(enemy_frame, text="Enemy Board", font=("Arial", 11, "bold"))
         enemy_title.pack(pady=5)
+
 
         enemy_grid_frame = tk.Frame(enemy_frame)
         enemy_grid_frame.pack()
@@ -108,8 +116,6 @@ class GameGUI():
         return board_buttons
 
     def _enemy_clicked(self,row,col):
-        if self.placement_mode:
-            return
         if self.turn != self.my_role:
             return
         if self.enemy_board[row][col] in (HIT,MISS):
@@ -125,10 +131,8 @@ class GameGUI():
         # update role, either Player 1 or Player 2
         self.my_role = role
         self.role_var.set(f"Role {role}")
-
         # self._refresh_enemy_buttons()
-    def set_place_phase(self):
-        pass
+
     def update_boards(self,msg):
         #     "type": MSG_UPDATE,
         #     "your_board": your_board,
@@ -175,33 +179,26 @@ class GameGUI():
                     text = " "
 
                 self.enemy_buttons[row][col].config(text=text)
-
-    def _refresh_enemy_buttons(self):
-        can_fire = (
-                not self.placement_mode and
-                self.my_role is not None and
-                self.current_turn == self.my_role
-        )
-
+    def _disable_all_enemy_buttons(self):
         for row in range(self.BOARD_SIZE):
             for col in range(self.BOARD_SIZE):
-                cell = self.enemy_board[row][col]
+                self.enemy_buttons[row][col].config(state=tk.DISABLED)
 
-                if cell in (HIT, MISS):
-                    state = tk.DISABLED
-                elif can_fire:
-                    state = tk.NORMAL
-                else:
-                    state = tk.DISABLED
+    def _refresh_enemy_buttons(self):
 
-                self.enemy_buttons[row][col].config(state=state)
+        if self.turn is not None and self.turn != self.my_role:
+            self._disable_all_enemy_buttons()
+        else:
+            for row in range(self.BOARD_SIZE):
+                for col in range(self.BOARD_SIZE):
+                    cell = self.enemy_board[row][col]
+                    state = tk.DISABLED if cell in (HIT,MISS) else tk.ACTIVE
+                    self.enemy_buttons[row][col].config(state=state)
 
     def start(self):
-        # Start the Tkinter event loop.
         self.root.mainloop()
 
     def close(self):
-        # Close the window.
         self.root.destroy()
 
     def attack(self,row,col,button):

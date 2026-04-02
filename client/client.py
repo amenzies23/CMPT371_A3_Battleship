@@ -96,15 +96,13 @@ def game_loop(client, gui):
         # print(f"[RECEIVED] {msg_type}")
         # after(ms, function, *args)
         if msg_type == MSG_PLACE_PHASE:
-            gui.root.after(0, gui.set_place_phase, True)
-
             ships = generate_random_ships()
             send_json(client, {
                 "type": MSG_PLACE_SHIPS,
                 "ships": ships
             })
             print(f"[PLACED] {len(ships)} ships sent.")
-            gui.root.after(0, gui.set_place_phase, False)
+            #gui.root.after(0, gui.set_place_phase, False)
             # gui.root.after(0, gui.status_var.set, "Ships placed. Waiting...")
 
         elif msg_type == MSG_WELCOME:
@@ -126,11 +124,8 @@ def game_loop(client, gui):
 
 
 def start_client():
-    # placement = False
-
     # socket setup
     client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-
     try:
         # connecting to server
         client.connect((HOST, PORT))
@@ -139,7 +134,6 @@ def start_client():
 
         send_json(client, {"type": MSG_CONNECT})
         print("[SENT] CONNECT handshake sent.")
-
         thread = threading.Thread(target=game_loop, args=(client, gui), daemon=True)
         thread.start()
         gui.start()
