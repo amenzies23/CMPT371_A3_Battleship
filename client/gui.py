@@ -154,7 +154,6 @@ class GameGUI():
     def _draw_board(self):
 
         # draw my board
-
         for row in range(self.BOARD_SIZE):
             for col in range(self.BOARD_SIZE):
                 value = self.your_board[row][col]
@@ -162,6 +161,8 @@ class GameGUI():
                     text = HIT
                 elif value == MISS:
                     text = MISS
+                elif value == SHIP:
+                    text = SHIP
                 else:
                     text = EMPTY
                 self.your_buttons[row][col].config(text=text)
