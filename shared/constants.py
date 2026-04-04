@@ -1,7 +1,7 @@
 # Network configuration
 HOST = "127.0.0.1"
 PORT = 5050
-BUFFER_SIZE = 1024
+BUFFER_SIZE = 2048 # 1024*24
 
 # Battleship board configuration
 # 10x10 board
