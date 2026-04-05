@@ -23,9 +23,12 @@ from shared.messages import (
 )
 
 def make_empty_board():
+    # Return a new BOARD_SIZE x BOARD_SIZE grid initialied with empty cells
     return [[EMPTY for _ in range(BOARD_SIZE)] for _ in range(BOARD_SIZE)]
 
 def place_ship(board, start_row, start_col, length, direction):
+    # Mutate the board by placing a ship of 'length'
+    # Makes the assumption that the calling function validated the ship placement
     if direction == "H":
         for c in range(start_col, start_col + length):
             board[start_row][c] = SHIP
@@ -34,6 +37,7 @@ def place_ship(board, start_row, start_col, length, direction):
             board[r][start_col] = SHIP
 
 def count_remaining_ship_cells(board):
+    # Count how many ship cells are still un-hit on a board, used for win-detection
     count = 0
     for row in board:
         for cell in row:
@@ -42,6 +46,7 @@ def count_remaining_ship_cells(board):
     return count
 
 def apply_shot(board, row, col):
+    # Apply one shot to the target board and return the outcome string
     if not (0 <= row < BOARD_SIZE and 0 <= col < BOARD_SIZE):
         return "invalid"
     
@@ -56,6 +61,7 @@ def apply_shot(board, row, col):
     return "repeat"
 
 def build_enemy_view(board):
+    # Build the view of the enemy's board, this only displays HIT/MISS 
     enemy_view = make_empty_board()
 
     for r in range(BOARD_SIZE):
@@ -69,16 +75,60 @@ def build_enemy_view(board):
 
     return enemy_view
 
-def send_update(conn, your_board, enemy_board, turn, status, last_result=None, last_row=None, last_col=None):
+def make_ship_cells(start_row, start_col, length, direction):
+    # Convert one ship placement into an explicit list of (row,col) coordinates
+    cells = []
+    for i in range(length):
+        row = start_row + (i if direction == "V" else 0)
+        col = start_col + (i if direction == "H" else 0)
+        cells.append((row, col))
+    return cells
 
+def get_sunk_cells(board, fleet):
+    # Return a set of all cells that belong to a fully sunk ship
+    sunk = set()
+    for ship_cells in fleet:
+        if all(board[row][col] == HIT for row, col in ship_cells):
+            sunk.update(ship_cells)
+    return sunk
+
+def serialize_cells(cells):
+    # Convert a set / list of tuple coordinates into a JSON-safe list of [row,col] pairs
+    return [[row, col] for (row, col) in sorted(cells)]
+
+def send_update(
+    conn,
+    your_board,
+    enemy_board,
+    turn,
+    status,
+    last_result=None,
+    last_row=None,
+    last_col=None,
+    your_sunk=None,
+    enemy_sunk=None,
+):
+    """
+    Send a fulll state update packet to one client
+
+    This includes:
+    - their own board
+    - enemy board
+    - whose turn it is
+    - global game status text
+    - optional last-shot results metadata
+    - sunk-cell updates
+    """
     payload = {
         "type": MSG_UPDATE,
         "your_board": your_board,
         "enemy_board": enemy_board,
         "turn": turn,
         "status": status,
+        "your_sunk": serialize_cells(your_sunk or set()),
+        "enemy_sunk": serialize_cells(enemy_sunk or set()),
     }
-
+    # Add last shot details only when provided
     if last_result is not None:
         payload["last_result"] = last_result
         payload["last_row"] = last_row
@@ -111,57 +161,69 @@ def is_valid_ship(board, start_row, start_col, length, direction):
     return True
 
 def build_board_from_ships(ships):
-    """
-    Build and validate a full board from a list of ship placements.
+    # Build and validate one player's submitted board from ship metadata payload
 
-    Returns:
-    - board if valid
-    - None if invalid
-    """
+    # Ensure the exact number of ships defined is submitted
     if len(ships) != len(SHIP_SIZES):
-        return None
+        return None, None
 
+    # Must aubmit exactly the expected ship lengths
     expected_sizes = sorted(SHIP_SIZES)
     received_sizes = sorted(ship["length"] for ship in ships)
-
     if received_sizes != expected_sizes:
-        return None
+        return None, None
 
     board = make_empty_board()
+    fleet = []
 
-    for ship in ships:
+    # Validate and place each ship
+    for ship in ships:  
         row = ship["row"]
         col = ship["col"]
         length = ship["length"]
         direction = ship["direction"]
 
         if not is_valid_ship(board, row, col, length, direction):
-            return None
+            return None, None
 
         place_ship(board, row, col, length, direction)
+        fleet.append(make_ship_cells(row, col, length, direction))
 
-    return board
+    return board, fleet
 
-def receive_ship_placement(conn, boards, player_label):
+def receive_ship_placement(conn, boards, fleets, player_label):
+    """
+    Wait for one player to send a valid MSG_PLACE_SHIPS packet
+
+    This function is run on a thread per player during the placement phase (allowing both player to
+    place their ships at the same time)
+
+    On success, it writes board / fleet into shared dicts
+    On failure/disconnect, stores None for that player
+    """
     while True:
         msg = receive_json(conn)
 
+        # Client disconnected during placement
         if msg is None:
             boards[player_label] = None
+            fleets[player_label] = None
             return
-
+        # Enforce expected protocol message type
         if msg["type"] != MSG_PLACE_SHIPS:
             send_json(conn, make_error("Expected a PLACE_SHIPS message."))
             continue
 
         ships = msg.get("ships", [])
-        board = build_board_from_ships(ships)
+        board, fleet = build_board_from_ships(ships)
 
+        # Reject invalid board and let client retry
         if board is None:
             send_json(conn, make_error("Invalid ship placement."))
             continue
 
         boards[player_label] = board
+        fleets[player_label] = fleet
         return
 
 def game_session(conn_p1, conn_p2):
@@ -180,28 +242,21 @@ def game_session(conn_p1, conn_p2):
     send_json(conn_p1, {"type": MSG_PLACE_PHASE})
     send_json(conn_p2, {"type": MSG_PLACE_PHASE})
 
-    boards = {
-        PLAYER_1: None,
-        PLAYER_2: None,
-    }
+    boards = {PLAYER_1: None, PLAYER_2: None}
+    fleets = {PLAYER_1: None, PLAYER_2: None}
 
-    t1 = threading.Thread(
-        target=receive_ship_placement,
-        args=(conn_p1, boards, PLAYER_1)
-    )
-    t2 = threading.Thread(
-        target=receive_ship_placement,
-        args=(conn_p2, boards, PLAYER_2)
-    )
-
+    # Separate threads for the placemenet phase to allow parallel placement
+    t1 = threading.Thread(target=receive_ship_placement, args=(conn_p1, boards, fleets, PLAYER_1))
+    t2 = threading.Thread(target=receive_ship_placement, args=(conn_p2, boards, fleets, PLAYER_2))
     t1.start()
     t2.start()
-
     t1.join()
     t2.join()
 
     board_p1 = boards[PLAYER_1]
     board_p2 = boards[PLAYER_2]
+    fleet_p1 = fleets[PLAYER_1]
+    fleet_p2 = fleets[PLAYER_2]
 
     if board_p1 is None or board_p2 is None:
         conn_p1.close()
@@ -209,7 +264,6 @@ def game_session(conn_p1, conn_p2):
         return
 
     # Start the real game after both boards are valid
-    # TODO: We may want a different way to determine who goes first, for now ill hardcode player 1
     turn = PLAYER_1
     status = "ongoing"
 
@@ -219,15 +273,19 @@ def game_session(conn_p1, conn_p2):
         enemy_board=build_enemy_view(board_p2),
         turn=turn,
         status=status,
+        your_sunk=get_sunk_cells(board_p1, fleet_p1),
+        enemy_sunk=get_sunk_cells(board_p2, fleet_p2),
     )
-
     send_update(
         conn_p2,
         your_board=board_p2,
         enemy_board=build_enemy_view(board_p1),
         turn=turn,
         status=status,
+        your_sunk=get_sunk_cells(board_p2, fleet_p2),
+        enemy_sunk=get_sunk_cells(board_p1, fleet_p1),
     )
+
 
     sockets = {
         PLAYER_1: conn_p1,
@@ -244,13 +302,14 @@ def game_session(conn_p1, conn_p2):
         PLAYER_2: PLAYER_1,
     }
 
+    # Turn loop
     while True:
         active_socket = sockets[turn]
         msg = receive_json(active_socket)
-
+        # Active player disconnected
         if msg is None:
             break
-
+        # Only FIRE messages allowed in the turn loop
         if msg["type"] != MSG_FIRE:
             send_json(active_socket, make_error("Expected a FIRE message."))
             continue
@@ -260,7 +319,7 @@ def game_session(conn_p1, conn_p2):
 
         target_player = opponent_of[turn]
         target_board = own_boards[target_player]
-
+        # Apply shot to the enemy board
         result = apply_shot(target_board, row, col)
 
         if result == "invalid":
@@ -270,12 +329,12 @@ def game_session(conn_p1, conn_p2):
         if result == "repeat":
             send_json(active_socket, make_error("That cell was already targeted."))
             continue
-
+        # Win check after a successful hit/miss resolution
         if count_remaining_ship_cells(target_board) == 0:
             status = f"{turn} wins!"
         else:
             turn = target_player
-
+        # Send synchronized state to both players
         send_update(
             conn_p1,
             your_board=own_boards[PLAYER_1],
@@ -285,6 +344,8 @@ def game_session(conn_p1, conn_p2):
             last_result=result,
             last_row=row,
             last_col=col,
+            your_sunk=get_sunk_cells(own_boards[PLAYER_1], fleet_p1),
+            enemy_sunk=get_sunk_cells(own_boards[PLAYER_2], fleet_p2),
         )
 
         send_update(
@@ -296,8 +357,10 @@ def game_session(conn_p1, conn_p2):
             last_result=result,
             last_row=row,
             last_col=col,
+            your_sunk=get_sunk_cells(own_boards[PLAYER_2], fleet_p2),
+            enemy_sunk=get_sunk_cells(own_boards[PLAYER_1], fleet_p1),
         )
-
+        # End match once status changes from ongoing
         if status != "ongoing":
             send_json(conn_p1, make_game_over(status))
             send_json(conn_p2, make_game_over(status))
