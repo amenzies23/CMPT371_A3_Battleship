@@ -410,16 +410,6 @@ class GameGUI():
         else:
             self.misses.add((row,col))
             button.config(text='M', state= tk.DISABLED)
-            
-    def __generate_map(self):
-        for row in range(self.BOARD_SIZE):
-            row_buttons = []
-            for col in range(self.BOARD_SIZE):
-                btn = tk.Button(self.root, text=" ", width=BUTTON_WIDTH, height=BUTTON_HEIGHT)
-                btn.config(command=lambda r=row, c=col, b=btn: self.attack(r, c, b))
-                btn.grid(row=row, column=col, padx=GRID_PADDING, pady=GRID_PADDING)
-                row_buttons.append(btn)
-            self.buttons.append(row_buttons)
 
     def start(self):
         self.root.mainloop()
