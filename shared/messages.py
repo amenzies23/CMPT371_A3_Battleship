@@ -1,3 +1,7 @@
+"""
+CMPT 371 A3: Shared JSON Message Utilities
+Architecture: Newline-delimited JSON over TCP
+"""
 import json
 from shared.constants import BUFFER_SIZE
 _socket_buffers = {}
