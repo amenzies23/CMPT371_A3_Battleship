@@ -1,7 +1,12 @@
-# Tkinter code for the GUI, draws the board and handles users clicks
+"""
+CMPT 371 A3: TKinter code for rendering both the Lobby and Game GUIs
+
+ChatGPT was used for help with creating the Lobby GUI, including styling the buttons / the general UI for the lobby. It also
+helped with styling / displaying the match results. The LobbyGUI class was written in parallel with ChatGPT help, not direclty copy and pasted
+"""
 import tkinter as tk
 import json
-from tkinter import messagebox
+from tkinter import messagebox, ttk
 
 from shared.constants import (
     BOARD_SIZE,
@@ -14,6 +19,8 @@ from shared.constants import (
 BUTTON_WIDTH = 4
 BUTTON_HEIGHT = 2
 GRID_PADDING = 2
+CELL_BORDER = 1
+CELL_HIGHLIGHT = 1
 
 # Font styling constants
 TOP_STATUS_FONT = ("Arial", 16, "bold")
@@ -24,6 +31,396 @@ BUTTON_FONT = ("Arial", 12)
 CELL_FONT = ("Arial", 12)
 NOTICE_FONT = ("Arial", 14, "bold")
 
+class LobbyGUI:
+    """
+    Full pre-game connection menu
+
+    The general flow is as follows: 
+
+    1) Enter username
+    2) Confirm existing user inline 
+    3) Choose: Start New Game or View Results History
+    """
+
+    def __init__(
+        self,
+        check_user_callback,
+        confirm_user_callback,
+        fetch_history_callback,
+        connect_callback,
+    ):
+        self.check_user_callback = check_user_callback
+        self.confirm_user_callback = confirm_user_callback
+        self.fetch_history_callback = fetch_history_callback
+        self.connect_callback = connect_callback
+
+        self.root = tk.Tk()
+        self.root.title("Battleship - Connection Menu")
+        self.root.geometry("900x680")
+        self.root.minsize(860, 620)
+
+        self.start_game_selected = False
+        self.authenticated_username = None
+        self.pending_username = None
+        self.history_visible = False
+
+        self.status_var = tk.StringVar(value="Enter a username to continue.")
+        self.confirm_prompt_var = tk.StringVar(value="")
+        self.username_var = tk.StringVar(value="")
+        self.welcome_var = tk.StringVar(value="")
+
+        self._configure_button_styles()
+        self._build_layout()
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close_request)
+
+    def _configure_button_styles(self):
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+
+        # Primary buttons (Start/History)
+        style.configure(
+            "Lobby.Primary.TButton",
+            font=("Arial", 16, "bold"),
+            foreground="#ffffff",
+            background="#353535",
+            borderwidth=1,
+            relief="flat",
+            padding=(14, 12),
+        )
+        style.map(
+            "Lobby.Primary.TButton",
+            background=[
+                ("active", "#4a4a4a"),
+                ("pressed", "#2a2a2a"),
+                ("disabled", "#2f2f2f"),
+            ],
+            foreground=[
+                ("disabled", "#9a9a9a"),
+                ("!disabled", "#ffffff"),
+            ],
+        )
+
+        # Secondary buttons (Use Username / confirm yes/no)
+        style.configure(
+            "Lobby.Secondary.TButton",
+            font=("Arial", 12, "bold"),
+            foreground="#ffffff",
+            background="#444444",
+            borderwidth=1,
+            relief="flat",
+            padding=(10, 8),
+        )
+        style.map(
+            "Lobby.Secondary.TButton",
+            background=[
+                ("active", "#5a5a5a"),
+                ("pressed", "#333333"),
+                ("disabled", "#3a3a3a"),
+            ],
+            foreground=[
+                ("disabled", "#9a9a9a"),
+                ("!disabled", "#ffffff"),
+            ],
+        )
+        
+        style.configure(
+            "Lobby.Rounded.TEntry",
+            fieldbackground="#ffffff",
+            foreground="#111111",
+            bordercolor="#7a7a7a",
+            lightcolor="#7a7a7a",
+            darkcolor="#7a7a7a",
+            relief="flat",
+            padding=(10, 8),
+        )
+        style.map(
+            "Lobby.Rounded.TEntry",
+            bordercolor=[("focus", "#9a9a9a"), ("!focus", "#7a7a7a")],
+            lightcolor=[("focus", "#9a9a9a"), ("!focus", "#7a7a7a")],
+            darkcolor=[("focus", "#9a9a9a"), ("!focus", "#7a7a7a")],
+        )
+
+        style.configure(
+            "Lobby.Close.TButton",
+            font=("Arial", 12, "bold"),
+            foreground="#ffffff",
+            background="#444444",
+            borderwidth=1,
+            relief="flat",
+            padding=(8, 4),
+        )
+        style.map(
+            "Lobby.Close.TButton",
+            background=[
+                ("active", "#5a5a5a"),
+                ("pressed", "#333333"),
+                ("disabled", "#3a3a3a"),
+            ],
+            foreground=[
+                ("disabled", "#9a9a9a"),
+                ("!disabled", "#ffffff"),
+            ],
+        )
+
+    def _build_layout(self):
+        # Center container
+        outer_frame = tk.Frame(self.root)
+        outer_frame.pack(fill=tk.BOTH, expand=True)
+
+        # Top-right close X
+        self.close_x_button = ttk.Button(
+            self.root,
+            text="✕",
+            style="Lobby.Close.TButton",
+            command=self._on_close_request,
+            cursor="hand2",
+        )
+        self.close_x_button.place(relx=1.0, x=-12, y=10, anchor="ne")
+
+        self.container = tk.Frame(outer_frame, padx=24, pady=24)
+        self.container.place(relx=0.5, rely=0.5, anchor="center")
+
+        tk.Label(self.container, text="Battleship", font=("Arial", 34, "bold")).pack(pady=(0, 4))
+        tk.Label(self.container, text="Connection Menu", font=("Arial", 18)).pack(pady=(0, 22))
+
+        # Username section (hidden after successful login)
+        self.username_row = tk.Frame(self.container)
+        self.username_row.pack(pady=(0, 8))
+
+        tk.Label(self.username_row, text="Username:", font=("Arial", 16, "bold")).pack(side=tk.LEFT, padx=(0, 10))
+
+        self.username_entry = tk.Entry(
+            self.username_row,
+            textvariable=self.username_var,
+            font=("Arial", 15),
+            width=26,
+            bg="#ffffff",
+            fg="#111111",
+            relief="flat",
+            bd=0,
+            insertbackground="#111111", # caret color
+            insertwidth=2, # caret thickness
+            highlightthickness=2, # visible focus border
+            highlightbackground="#7a7a7a",
+            highlightcolor="#ffb74d",
+        )
+        self.username_entry.pack(side=tk.LEFT, ipady=8)
+        self.username_entry.bind("<Return>", lambda _event: self._on_submit_username())
+
+        self.username_button = ttk.Button(
+            self.container,
+            text="Use Username",
+            style="Lobby.Secondary.TButton",
+            command=self._on_submit_username,
+        )
+        self.username_button.pack(pady=(8, 8), ipadx=16, ipady=2)
+
+        # Welcome label (shown only after login)
+        self.welcome_label = tk.Label(self.container, textvariable=self.welcome_var, font=("Arial", 17, "bold"))
+
+        tk.Label(self.container, textvariable=self.status_var, font=("Arial", 13), fg="#ffb74d").pack()
+
+        # Existing-user confirmation section
+        self.confirm_frame = tk.Frame(self.container)
+        tk.Label(self.confirm_frame, textvariable=self.confirm_prompt_var, font=("Arial", 13)).pack(pady=(10, 6))
+
+        confirm_buttons = tk.Frame(self.confirm_frame)
+        confirm_buttons.pack()
+
+        self.confirm_yes_button = ttk.Button(
+            confirm_buttons,
+            text="Yes, use this user",
+            style="Lobby.Secondary.TButton",
+            command=self._on_confirm_existing_user,
+        )
+        self.confirm_yes_button.pack(side=tk.LEFT, ipadx=6)
+
+        self.confirm_no_button = ttk.Button(
+            confirm_buttons,
+            text="No, choose another",
+            style="Lobby.Secondary.TButton",
+            command=self._on_reject_existing_user,
+        )
+        self.confirm_no_button.pack(side=tk.LEFT, padx=(8, 0), ipadx=6)
+
+        # Action buttons (shown after login)
+        self.actions_frame = tk.Frame(self.container)
+        tk.Label(self.actions_frame, text="Choose an action", font=("Arial", 17, "bold")).pack(pady=(14, 10))
+
+        self.start_button = ttk.Button(
+            self.actions_frame,
+            text="Start New Game",
+            style="Lobby.Primary.TButton",
+            command=self._on_start_game,
+        )
+        self.start_button.pack(pady=(0, 12), ipadx=56, ipady=8)
+
+        self.history_button = ttk.Button(
+            self.actions_frame,
+            text="View Results History",
+            style="Lobby.Primary.TButton",
+            command=self._on_view_history,
+        )
+        self.history_button.pack(ipadx=56, ipady=8)
+
+        # History panel (hidden until requested)
+        self.history_frame = tk.Frame(self.container)
+        tk.Label(self.history_frame, text="Results History", font=("Arial", 15, "bold")).pack(anchor="w", pady=(16, 6))
+        self.history_text = tk.Text(
+            self.history_frame,
+            width=92,
+            height=14,
+            font=("Courier New", 11),
+            state=tk.DISABLED,
+            relief=tk.FLAT,
+            bd=0,
+            highlightthickness=1,
+            highlightbackground="#555555",
+            highlightcolor="#555555",
+            padx=10,
+            pady=10,
+        )
+        self.history_text.pack()
+
+    def _set_status(self, text):
+        self.status_var.set(text)
+
+    def _on_submit_username(self):
+        entered_username = self.username_var.get().strip()
+        if not entered_username:
+            self._set_status("Username cannot be empty.")
+            return
+
+        try:
+            username_exists = self.check_user_callback(entered_username)
+        except Exception as exception:
+            self._set_status(f"Error checking username: {exception}")
+            return
+
+        self.pending_username = entered_username
+
+        if username_exists:
+            self.confirm_prompt_var.set(f"Existing user found: '{entered_username}'. Continue with this user?")
+            self.confirm_frame.pack(fill=tk.X, pady=(6, 6))
+            self._set_status("Please confirm existing user.")
+        else:
+            self._finalize_username(entered_username, confirm_existing=True)
+
+    def _on_confirm_existing_user(self):
+        if self.pending_username is None:
+            return
+        self._finalize_username(self.pending_username, confirm_existing=True)
+
+    def _on_reject_existing_user(self):
+        self.pending_username = None
+        self.confirm_frame.pack_forget()
+        self._set_status("Enter a different username.")
+
+    def _finalize_username(self, username, confirm_existing):
+        try:
+            stored_username, was_created = self.confirm_user_callback(username, confirm_existing)
+        except Exception as exception:
+            self._set_status(f"Could not finalize user: {exception}")
+            return
+
+        self.authenticated_username = stored_username
+        self.pending_username = None
+        self.confirm_frame.pack_forget()
+
+        # Hide username input controls after login
+        self.username_row.pack_forget()
+        self.username_button.pack_forget()
+
+        # Show welcome message and actions
+        self.welcome_var.set(f"Welcome {stored_username}!")
+        self.welcome_label.pack(pady=(6, 8))
+        self.actions_frame.pack(fill=tk.X, pady=(8, 4))
+
+        if was_created:
+            self._set_status(f"New user created: {stored_username}")
+        else:
+            self._set_status(f"Connected as existing user: {stored_username}")
+
+    def _on_start_game(self):
+        if not self.authenticated_username:
+            self._set_status("Choose/confirm a username first.")
+            return
+
+        try:
+            self.connect_callback()
+        except Exception as exception:
+            self._set_status(f"Could not join queue: {exception}")
+            return
+
+        self.start_game_selected = True
+        self.root.destroy()
+
+    def _format_history(self, payload):
+        stats = payload.get("stats", {})
+        records = payload.get("records", [])
+
+        lines = [
+            f"User: {self.authenticated_username}",
+            "",
+            f"Total Games     : {stats.get('total_games', 0)}",
+            f"Wins            : {stats.get('wins', 0)}",
+            f"Losses          : {stats.get('losses', 0)}",
+            f"Total Ships Sunk: {stats.get('total_ships_sunk', 0)}",
+            "",
+            "Recent Games:",
+        ]
+
+        if not records:
+            lines.append("  (No games yet)")
+        else:
+            for index, game_record in enumerate(records, start=1):
+                lines.append(
+                    f"{index:>2}. vs {game_record.get('opponent', 'Unknown'):<16} "
+                    f"{game_record.get('outcome', 'N/A'):<4} "
+                    f"sunk={game_record.get('ships_sunk', 0):<2} "
+                    f"at {game_record.get('played_at', '')}"
+                )
+
+        return "\n".join(lines)
+
+    def _on_view_history(self):
+        if not self.authenticated_username:
+            self._set_status("Choose/confirm a username first.")
+            return
+
+        try:
+            history_payload = self.fetch_history_callback()
+        except Exception as exception:
+            self._set_status(f"Could not load history: {exception}")
+            return
+
+        if not self.history_visible:
+            self.history_frame.pack(pady=(8, 0))
+            self.history_visible = True
+
+        rendered_history = self._format_history(history_payload)
+        self.history_text.config(state=tk.NORMAL)
+        self.history_text.delete("1.0", tk.END)
+        self.history_text.insert("1.0", rendered_history)
+        self.history_text.config(state=tk.DISABLED)
+
+    def _on_close_request(self):
+        should_close = messagebox.askyesno(
+            "Confirm Exit",
+            "Are you sure you want to close the application?",
+            parent=self.root,
+        )
+        if should_close:
+            self._on_close()
+
+    def _on_close(self):
+        self.start_game_selected = False
+        self.root.destroy()
+
+    def start(self):
+        self.root.mainloop()
+        return self.start_game_selected
+    
 class GameGUI():
     def __init__(self,fire_callback=None):
         self.BOARD_SIZE = BOARD_SIZE
@@ -33,6 +430,9 @@ class GameGUI():
         self.hits = set()
         self.misses = set()
         self.fire_callback = fire_callback
+
+        # Used to communicate what to do after game over
+        self.post_game_action = "exit"  # "menu" or "exit"
 
         # StringVar lets us change label text later without recreating labels.
         self.status_var = tk.StringVar(value="Connecting...")
@@ -129,19 +529,26 @@ class GameGUI():
         for row in range(self.BOARD_SIZE):
             row_buttons = []
             for col in range(self.BOARD_SIZE):
-                btn = tk.Button(
+                cell_button = tk.Button(
                     parent,
                     text=" ",
                     width=BUTTON_WIDTH,
                     height=BUTTON_HEIGHT,
-                    font=CELL_FONT
+                    font=CELL_FONT,
+                    bd=CELL_BORDER,
+                    relief=tk.RIDGE,
+                    padx=0,
+                    pady=0,
+                    highlightthickness=CELL_HIGHLIGHT,
+                    highlightbackground="#3a3a3a",
+                    highlightcolor="#3a3a3a",
                 )
                 if board_type == "your":
-                    btn.config(command=lambda r=row, c=col: self._your_clicked(r, c))
+                    cell_button.config(command=lambda r=row, c=col: self._your_clicked(r, c))
                 else:
-                    btn.config(command=lambda r=row, c=col: self._enemy_clicked(r, c))
-                btn.grid(row=row, column=col, padx=GRID_PADDING, pady=GRID_PADDING)
-                row_buttons.append(btn)
+                    cell_button.config(command=lambda r=row, c=col: self._enemy_clicked(r, c))
+                cell_button.grid(row=row, column=col, padx=GRID_PADDING, pady=GRID_PADDING)
+                row_buttons.append(cell_button)
             board_buttons.append(row_buttons)
         return board_buttons
     
@@ -350,7 +757,7 @@ class GameGUI():
                     text=text,
                     fg=("#ff3b30" if is_sunk else self.default_fg),
                     font=(self.sunk_font if is_sunk else self.normal_font),
-                    highlightthickness=(2 if is_sunk else 0),
+                    highlightthickness=CELL_HIGHLIGHT,
                     highlightbackground=("#ff3b30" if is_sunk else self.default_bg),
                     highlightcolor=("#ff3b30" if is_sunk else self.default_bg),
                 )
@@ -374,7 +781,7 @@ class GameGUI():
                     text=text,
                     fg=("#ff3b30" if is_sunk else "white"),
                     font=(self.sunk_font if is_sunk else self.normal_font),
-                    highlightthickness=(2 if is_sunk else 0),
+                    highlightthickness=CELL_HIGHLIGHT,
                     highlightbackground=("#ff3b30" if is_sunk else self.default_bg),
                     highlightcolor=("#ff3b30" if is_sunk else self.default_bg),
                 )
@@ -395,10 +802,25 @@ class GameGUI():
                     state = tk.DISABLED if cell in (HIT,MISS) else tk.ACTIVE
                     self.enemy_buttons[row][col].config(state=state)
 
+    # post-game prompt for menu/exit
+    def on_game_over(self, status_text):
+        self.status_var.set(f"Game over: {status_text}")
+        go_menu = messagebox.askyesno(
+            "Game Over",
+            "Return to main menu?\n\nYes = Main Menu\nNo = Exit",
+            parent=self.root,
+        )
+        self.post_game_action = "menu" if go_menu else "exit"
+        self.root.destroy()
+
+    # returns "menu" or "exit"
     def start(self):
         self.root.mainloop()
+        return self.post_game_action
 
+    # explicit exit action
     def close(self):
+        self.post_game_action = "exit"
         self.root.destroy()
 
     def attack(self,row,col,button):
@@ -410,21 +832,10 @@ class GameGUI():
         else:
             self.misses.add((row,col))
             button.config(text='M', state= tk.DISABLED)
-            
-    def __generate_map(self):
-        for row in range(self.BOARD_SIZE):
-            row_buttons = []
-            for col in range(self.BOARD_SIZE):
-                btn = tk.Button(self.root, text=" ", width=BUTTON_WIDTH, height=BUTTON_HEIGHT)
-                btn.config(command=lambda r=row, c=col, b=btn: self.attack(r, c, b))
-                btn.grid(row=row, column=col, padx=GRID_PADDING, pady=GRID_PADDING)
-                row_buttons.append(btn)
-            self.buttons.append(row_buttons)
 
-    def start(self):
-        self.root.mainloop()
     def output(self):
         pass
+
     def on_click(self,x,y):
         selected = json.dumps({"x":x, "y":y})
         self.buttons[x][y].config(state=tk.DISABLED)

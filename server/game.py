@@ -1,3 +1,7 @@
+"""
+CMPT 371 A3: Battleship Game Session Logic
+Architecture: Server-side JSON over TCP game state management
+"""
 import threading
 from shared.constants import (
     BOARD_SIZE,
@@ -225,8 +229,16 @@ def receive_ship_placement(conn, boards, fleets, player_label):
         boards[player_label] = board
         fleets[player_label] = fleet
         return
+    
+def count_sunk_ships(target_board, target_fleet):
+    # Count number of ships fully sunk on target_board
+    sunk_ship_count = 0
+    for ship_cells in target_fleet:
+        if all(target_board[row][col] == HIT for row, col in ship_cells):
+            sunk_ship_count += 1
+    return sunk_ship_count
 
-def game_session(conn_p1, conn_p2):
+def game_session(conn_p1, conn_p2, username_p1=None, username_p2=None, on_game_end=None):
     """
     Main Battleship game loop for one matched pair of players
 
@@ -361,9 +373,29 @@ def game_session(conn_p1, conn_p2):
             enemy_sunk=get_sunk_cells(own_boards[PLAYER_1], fleet_p1),
         )
         # End match once status changes from ongoing
+        # This involves gathering the stats of the game and storing it for this username in the database, then ending the game session
         if status != "ongoing":
             send_json(conn_p1, make_game_over(status))
             send_json(conn_p2, make_game_over(status))
+
+            # Persist match summary if callback/usernames were provided.
+            if on_game_end is not None and username_p1 and username_p2:
+                winner_username = username_p1 if status.startswith(PLAYER_1) else username_p2
+
+                # p1 sinks ships on p2 board; p2 sinks ships on p1 board.
+                p1_ships_sunk = count_sunk_ships(own_boards[PLAYER_2], fleet_p2)
+                p2_ships_sunk = count_sunk_ships(own_boards[PLAYER_1], fleet_p1)
+
+                on_game_end(
+                    {
+                        "username_p1": username_p1,
+                        "username_p2": username_p2,
+                        "winner_username": winner_username,
+                        "p1_ships_sunk": p1_ships_sunk,
+                        "p2_ships_sunk": p2_ships_sunk,
+                    }
+                )
+
             break
 
     conn_p1.close()
