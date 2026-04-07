@@ -51,7 +51,7 @@ We also added a simple SQLite database to store usernames and match history.
 
 ## **3\. Video Demo**
  
-[**▶️ Watch Project Demo on YouTube**](https://www.youtube.com/watch?v=dQw4w9WgXcQ)
+[**▶️ Battleship Demo on YouTube**](https://youtu.be/5TYASmz496E)
 
 ## **4. Prerequisites**
 
