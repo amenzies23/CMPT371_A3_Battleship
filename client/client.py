@@ -1,5 +1,13 @@
 # Entry point for the client, start Tkinter app and connect the client to the server
-import random
+"""
+CMPT 371 A3: Multiplayer Battleship client side
+Architecture: JSON over TCP protocol with Tkinter lobby and game interfaces
+Reference: ChatGPT was used to help refine/debug the client control flow so that the pre-game lobby,
+username validation, confirmation, history requests, queue connection could work correctly with the server protocol.
+
+This was used to help get ideas and explanations, not to copy and paste the code.
+"""
+
 import socket
 import json
 import threading

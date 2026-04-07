@@ -3,6 +3,12 @@ CMPT 371 A3: TKinter code for rendering both the Lobby and Game GUIs
 
 ChatGPT was used for help with creating the Lobby GUI, including styling the buttons / the general UI for the lobby. It also
 helped with styling / displaying the match results. The LobbyGUI class was written in parallel with ChatGPT help, not direclty copy and pasted
+Also,
+ChatGPT was used to help refine the GameGUI layout and user interaction
+flow, especially the placement controls, board display organization, and
+post-game prompt behavior. This was used to help get ideas and explanations,
+not to directly copy and paste the code.
+
 """
 import tkinter as tk
 import json
@@ -422,6 +428,16 @@ class LobbyGUI:
         return self.start_game_selected
     
 class GameGUI():
+    class GameGUI:
+        """
+        CMPT 371 A3: Main Battleship gameplay GUI
+
+        This class handles the in-game interface after a player leaves the lobby.
+        It manages ship placement, board rendering and update, turn-based attack interaction,
+        and the game-over menu.
+
+
+        """
     def __init__(self,fire_callback=None):
         self.BOARD_SIZE = BOARD_SIZE
         self.root = tk.Tk()
