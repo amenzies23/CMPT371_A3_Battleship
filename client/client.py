@@ -127,7 +127,8 @@ def start_client():
             client.connect((HOST, PORT))
             print(f"[CONNECTED] Client connected to {HOST}:{PORT}")
 
-            # Show lobby UI (username check/confirm, history, queue)
+            # Show lobby UI, passing GUI callbacks that wrap TCP request/response helpers. The lobby will use these to 
+            # ask the server whether a username exists, confirm it, fetch history, and send the CONNECT message that joins matchmaking
             lobby = LobbyGUI(
                 check_user_callback=lambda username: check_username_exists(client, username),
                 confirm_user_callback=lambda username, confirm: confirm_username(client, username, confirm),
@@ -140,7 +141,7 @@ def start_client():
                 client.close()
                 return
 
-            print("[SENT] CONNECT handshake sent.")
+            print("[SENT] CONNECT request sent.")
             
             # Create game GUI and start game loop in background thread
             gui = GameGUI(fire_callback=lambda row, col: send_fire(client, row, col))
