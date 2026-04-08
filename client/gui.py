@@ -55,17 +55,20 @@ class LobbyGUI:
         fetch_history_callback,
         connect_callback,
     ):
+        # 
         self.check_user_callback = check_user_callback
         self.confirm_user_callback = confirm_user_callback
         self.fetch_history_callback = fetch_history_callback
         self.connect_callback = connect_callback
-
+        # Root window setup
         self.root = tk.Tk()
         self.root.title("Battleship - Connection Menu")
         self.root.geometry("900x680")
         self.root.minsize(860, 620)
-
+        # Session / lobby state
+        # Gets set to true only when user clicks start new game
         self.start_game_selected = False
+        # True once a username is successful
         self.authenticated_username = None
         self.pending_username = None
         self.history_visible = False
@@ -75,11 +78,16 @@ class LobbyGUI:
         self.username_var = tk.StringVar(value="")
         self.welcome_var = tk.StringVar(value="")
 
+        # Build styles and widgets
         self._configure_button_styles()
         self._build_layout()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close_request)
 
     def _configure_button_styles(self):
+        """
+        Define ttk styles used in the lobby. This centralizes the style definitions so all buttons / entries have consistent looks
+        """
+        
         style = ttk.Style(self.root)
         style.theme_use("clam")
 
@@ -145,7 +153,7 @@ class LobbyGUI:
             lightcolor=[("focus", "#9a9a9a"), ("!focus", "#7a7a7a")],
             darkcolor=[("focus", "#9a9a9a"), ("!focus", "#7a7a7a")],
         )
-
+        # This is for the X button in the top right (we may not even need this but I kept it to make it clear to close the game)
         style.configure(
             "Lobby.Close.TButton",
             font=("Arial", 12, "bold"),
@@ -182,10 +190,10 @@ class LobbyGUI:
             cursor="hand2",
         )
         self.close_x_button.place(relx=1.0, x=-12, y=10, anchor="ne")
-
+        # Main centered panel
         self.container = tk.Frame(outer_frame, padx=24, pady=24)
         self.container.place(relx=0.5, rely=0.5, anchor="center")
-
+        # Title block
         tk.Label(self.container, text="Battleship", font=("Arial", 34, "bold")).pack(pady=(0, 4))
         tk.Label(self.container, text="Connection Menu", font=("Arial", 18)).pack(pady=(0, 22))
 
@@ -287,22 +295,25 @@ class LobbyGUI:
             pady=10,
         )
         self.history_text.pack()
-
+    
+    # Helper for status text updates
     def _set_status(self, text):
         self.status_var.set(text)
 
+    # Handle username submission
     def _on_submit_username(self):
         entered_username = self.username_var.get().strip()
         if not entered_username:
             self._set_status("Username cannot be empty.")
             return
-
+        # Network / db check gets delegated to callback from the client controller
         try:
             username_exists = self.check_user_callback(entered_username)
         except Exception as exception:
             self._set_status(f"Error checking username: {exception}")
             return
 
+        # Save the pending username
         self.pending_username = entered_username
 
         if username_exists:
@@ -310,18 +321,22 @@ class LobbyGUI:
             self.confirm_frame.pack(fill=tk.X, pady=(6, 6))
             self._set_status("Please confirm existing user.")
         else:
+            # New username path
             self._finalize_username(entered_username, confirm_existing=True)
 
+    # Helper function when user accepts the existing username prompt
     def _on_confirm_existing_user(self):
         if self.pending_username is None:
             return
         self._finalize_username(self.pending_username, confirm_existing=True)
 
+    # Helper function for user rejecting the existing username prompt
     def _on_reject_existing_user(self):
         self.pending_username = None
         self.confirm_frame.pack_forget()
         self._set_status("Enter a different username.")
 
+    # Complete username creation via callback function, and switch the UI to a post-login state
     def _finalize_username(self, username, confirm_existing):
         try:
             stored_username, was_created = self.confirm_user_callback(username, confirm_existing)
@@ -346,13 +361,15 @@ class LobbyGUI:
             self._set_status(f"New user created: {stored_username}")
         else:
             self._set_status(f"Connected as existing user: {stored_username}")
-
+    # Enter the matchmaking queue and close the lobby if successful 
     def _on_start_game(self):
         if not self.authenticated_username:
             self._set_status("Choose/confirm a username first.")
             return
 
         try:
+            # This asks the client controller to send MSG_CONNECT over the existing TCP socket
+            # If the server accepts the queue request, this lobby closes and the game GUI takes over
             self.connect_callback()
         except Exception as exception:
             self._set_status(f"Could not join queue: {exception}")
@@ -361,10 +378,11 @@ class LobbyGUI:
         self.start_game_selected = True
         self.root.destroy()
 
+    # Helper to format the match history for a user
     def _format_history(self, payload):
         stats = payload.get("stats", {})
         records = payload.get("records", [])
-
+        # Formatting the output in a clean way
         lines = [
             f"User: {self.authenticated_username}",
             "",
@@ -389,6 +407,7 @@ class LobbyGUI:
 
         return "\n".join(lines)
 
+    # Load and view the match history for a "logged-in" user
     def _on_view_history(self):
         if not self.authenticated_username:
             self._set_status("Choose/confirm a username first.")
@@ -410,6 +429,7 @@ class LobbyGUI:
         self.history_text.insert("1.0", rendered_history)
         self.history_text.config(state=tk.DISABLED)
 
+    # Helper function to ask for confirmation before closing the app window
     def _on_close_request(self):
         should_close = messagebox.askyesno(
             "Confirm Exit",

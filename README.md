@@ -1,4 +1,4 @@
-# **CMPT 371 A3 Socket Programming `BattleShip Game`**
+# **CMPT 371 A3 Socket Programming `Battleship Game`**
 
 **Course:** CMPT 371 \- Data Communications & Networking  
 **Instructor:** Mirza Zaeem Baig  
@@ -16,6 +16,7 @@
 This project is a multiplayer Battleship game built in Python using **JSON over TCP sockets** and a **Tkinter GUI**.
 
 The system includes:
+
 - a **Lobby GUI** for username setup, history viewing, and matchmaking entry
 - a **Game GUI** for ship placement, board display, turn-based attacks, and post-game actions
 
@@ -50,7 +51,7 @@ We also added a simple SQLite database to store usernames and match history.
     - There is no reconnection support after a dropped connection.
 
 ## **3\. Video Demo**
- 
+
 [**▶️ Battleship Demo on YouTube**](https://youtu.be/5TYASmz496E)
 
 ## **4. Prerequisites**
@@ -60,6 +61,7 @@ To run this project, you need:
 - **Python 3.10** or higher
 - No external pip packages
 - Standard libraries only (`socket`, `threading`, `json`, `sqlite3`, `tkinter`)
+
 ## **5. Run Guide**
 
 ### **Step 1: Start the Server**
@@ -71,7 +73,7 @@ python -m server.server
 # Console output: "[STARTING] Server is listening on 127.0.0.1:5050"
 ```
 
-### **Step 2: Connect Player 1*
+### **Step 2: Connect Player 1**
 
 Open a **new** terminal window (keep the server running). Run the client script to start the first client.
 
@@ -90,22 +92,29 @@ python -m client.client
 
 ## **6. Gameplay**
 
+The user will first see the main menu (LobbyGUI) screen. This is where you will enter a username. If you enter an existing username, you will be prompted if you want to connect to this user. If not, you can enter a new username. After confirming a username, you can either start a game, or view a list of this usernames match history.
+
+Gameplay will begin by two players entering their usernames, and selecting "Start new game".
+
 After two players are matched, both clients enter the Game GUI.  
 Each player must first place and confirm all ships on their own board.  
 The game only starts after **both players** complete ship placement.
 
 Once the match begins:
+
 - each player sees their own board and a hidden enemy board
 - players attack by clicking the enemy board during their turn
 - the server updates both clients after every move
 - the game ends when one player sinks all enemy ships
 
 At the end of the match, the player may:
+
 - return to the main menu
 - exit the application
 
 ## **7. Academic Integrity**
 
 ### **GenAI Usage**
+
 - ChatGPT was used to help refine parts of the server/client flow, GUI structure, debugging, and documentation.
 - This was used for ideas, explanations, and writing support, not to directly copy and paste a finished solution.
